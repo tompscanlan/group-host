@@ -410,7 +410,11 @@ pub async fn list_invites(
             view
         })
         .collect();
-    Ok(Json(json!({"invites": invites, "cursor": cursor})))
+    let mut out = json!({"invites": invites});
+    if let Some(cursor) = cursor {
+        out["cursor"] = json!(cursor);
+    }
+    Ok(Json(out))
 }
 
 /// The caller's own invites waiting, from the groups here, newest first;
