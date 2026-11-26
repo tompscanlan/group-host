@@ -35,7 +35,23 @@ item of spaces and a trailing `/`.
 | `LOGS_KEEP` | how many lines logged at info and below it keeps to read back. It keeps a warning or an error the full 30 days, which is the most it keeps any line | 500000 |
 | `RATE_LIMITS` | whether it limits how much one caller asks, `on` or `off` ([limits](../design/limits.md)). Turn it off only where every caller is yours, as on a test network where one address asks for everyone | `on` |
 | `EXTRA_CA_CERTS` | a PEM file of certificate authorities it trusts beside the public ones, for every server it reaches over https. For a test network with a certificate authority of its own. Empty, it names none | none |
-| `PRIVATE_ADDRESSES` | whether it fetches what an account, an app or a syncer names (client metadata, a person's sign-in, a syncer's endpoint, an account it moves) from private addresses (loopback, private networks, link-local) over https too, `on` or `off`. While `PUBLIC_URL` is `http`, it always does. Turn it on only on a test network on https, whose servers are all yours | `off` |
+| `PRIVATE_ADDRESSES` | whether it fetches what an account, an app or a syncer names (client metadata, a person's sign-in, a syncer's endpoint, an account it moves) from addresses that aren't public over https too, `on` or `off`. While `PUBLIC_URL` is `http`, it always does. Only for a closed test network, never a deployed host: see below | `off` |
+
+`PRIVATE_ADDRESSES=on` lets anyone make the host fetch an https URL at
+an address that isn't public, and learn how it answered. The URLs it
+covers are named by whoever calls the host, signed in or not: an app's
+client metadata, for one, is fetched before anyone signs in, and the
+error says whether the address answered and with what status. Every
+address is then allowed: not only loopback, private networks and
+link-local, but shared (`100.64.0.0/10`), reserved, documentation,
+benchmarking, unspecified, broadcast and multicast ones too. It still
+checks certificates and follows no redirect. Turn it on only on a closed
+test network whose servers are all yours, never on a deployed host.
+
+Off, it doesn't keep the host from every address that isn't public:
+identity lookups (a handle's `/.well-known/atproto-did`, a `did:web`
+document, the PLC directory) go to whatever address a name resolves to,
+either way.
 
 It stops on SIGTERM or ctrl-c, and finishes the requests under way
 first.
