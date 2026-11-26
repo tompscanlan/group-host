@@ -188,6 +188,10 @@ fn a_test_network_names_its_own_certificate_authority_and_addresses() {
     let none = config(&[]).unwrap();
     assert!(none.extra_ca_certs.is_none() && !none.private_addresses);
     group_host::trust(&none).unwrap();
+    // Empty, as a compose file passes one left unset, it names none.
+    let empty = config(&[("EXTRA_CA_CERTS", "")]).unwrap();
+    assert!(empty.extra_ca_certs.is_none());
+    group_host::trust(&empty).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let file = |name: &str, text: &str| {
         let path = dir.path().join(name);

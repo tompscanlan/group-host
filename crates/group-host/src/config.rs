@@ -187,7 +187,10 @@ impl Config {
             Some("off") => false,
             Some(other) => bail!("RATE_LIMITS is on or off, not {other}"),
         };
-        let extra_ca_certs = var("EXTRA_CA_CERTS").map(PathBuf::from);
+        // Empty, as a compose file passes one left unset, it names none.
+        let extra_ca_certs = var("EXTRA_CA_CERTS")
+            .filter(|path| !path.is_empty())
+            .map(PathBuf::from);
         let private_addresses = match var("PRIVATE_ADDRESSES").as_deref() {
             None | Some("off") => false,
             Some("on") => true,
