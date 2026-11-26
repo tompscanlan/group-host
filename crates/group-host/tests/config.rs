@@ -168,3 +168,46 @@ fn rate_limits_are_on_unless_turned_off() {
     let refused = config(&[("RATE_LIMITS", "maybe")]).unwrap_err();
     assert_eq!(refused.to_string(), "RATE_LIMITS is on or off, not maybe");
 }
+
+/// A certificate authority of a network of test servers.
+const CA: &str = "-----BEGIN CERTIFICATE-----
+MIIBoDCCAUegAwIBAgIUFiWk6VsiYntfK3Klbgd7Le3UVCcwCgYIKoZIzj0EAwIw
+HTEbMBkGA1UEAwwSZ3JvdXAgaG9zdCB0ZXN0IENBMCAXDTI2MTEyNjE1MjYxMloY
+DzIxMjYxMTAyMTUyNjEyWjAdMRswGQYDVQQDDBJncm91cCBob3N0IHRlc3QgQ0Ew
+WTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARA2IrVn8Hy4K3TpKiVCOXMOK09/Ym0
+EUUGtY+rghLCsQZOf9U+NdAZyKkdVSAfor/qFELrmpRje57UWT5YZyHuo2MwYTAd
+BgNVHQ4EFgQU2pmOFkgvIjUxjoVPYESohoNkdo8wHwYDVR0jBBgwFoAU2pmOFkgv
+IjUxjoVPYESohoNkdo8wDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCAQYw
+CgYIKoZIzj0EAwIDRwAwRAIgJT+ZFlEm5j1o3+eG75kBfs8oTVZ6qxQVqLr1qZRx
+5+UCID6npmthZ1+iFzvMbwLyjYgV2A1EYIkoRquw2F7luBxB
+-----END CERTIFICATE-----
+";
+
+#[test]
+fn a_test_network_names_its_own_certificate_authority_and_addresses() {
+    let none = config(&[]).unwrap();
+    assert!(none.extra_ca_certs.is_none() && !none.private_addresses);
+    group_host::trust(&none).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let file = |name: &str, text: &str| {
+        let path = dir.path().join(name);
+        std::fs::write(&path, text).unwrap();
+        path.to_str().unwrap().to_string()
+    };
+    let ca = file("ca.pem", CA);
+    let c = config(&[("EXTRA_CA_CERTS", &ca), ("PRIVATE_ADDRESSES", "on")]).unwrap();
+    assert!(c.extra_ca_certs == Some(ca.into()) && c.private_addresses);
+    group_host::trust(&c).unwrap();
+    // Only a file of certificates, each one whole.
+    let broken = file("broken.pem", &CA.replace("MIIB", "MIIC"));
+    for path in [file("none.pem", "none"), broken, "/nowhere.pem".into()] {
+        let refused = group_host::trust(&config(&[("EXTRA_CA_CERTS", &path)]).unwrap());
+        let said = format!("EXTRA_CA_CERTS is no PEM file of certificates: {path}");
+        assert_eq!(refused.unwrap_err().to_string(), said);
+    }
+    let refused = config(&[("PRIVATE_ADDRESSES", "yes")]).unwrap_err();
+    assert_eq!(
+        refused.to_string(),
+        "PRIVATE_ADDRESSES is on or off, not yes"
+    );
+}

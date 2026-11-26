@@ -537,6 +537,11 @@ async fn reads_a_document_only_where_it_should() {
             e.description
         );
     }
+    // Unless a test network on https lets it: then it asks there.
+    let private = start(&[("PRIVATE_ADDRESSES", "on")], false).await;
+    let asked = private.host.client("https://127.0.0.1:9/x", now).await;
+    let e = asked.unwrap_err().description;
+    assert!(!e.contains("not at a public address"), "{e}");
     let e = https
         .host
         .client("https://nothing.invalid/client.json", now)
