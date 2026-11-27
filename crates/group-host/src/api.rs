@@ -174,7 +174,11 @@ pub async fn list_records(State(host): State<Arc<Host>>, Query(p): Query<Params>
         .filter(|_| records.len() == limit as usize)
         .map(|r| r.rkey.clone());
     let records: Vec<Value> = records.iter().map(|r| view(&did, r)).collect();
-    Ok(Json(json!({"records": records, "cursor": cursor})))
+    let mut out = json!({"records": records});
+    if let Some(cursor) = cursor {
+        out["cursor"] = json!(cursor);
+    }
+    Ok(Json(out))
 }
 
 pub async fn get_repo(
@@ -222,7 +226,11 @@ pub async fn list_repos(State(host): State<Arc<Host>>, Query(p): Query<Params>) 
             repo
         })
         .collect();
-    Ok(Json(json!({"repos": repos, "cursor": cursor})))
+    let mut out = json!({"repos": repos});
+    if let Some(cursor) = cursor {
+        out["cursor"] = json!(cursor);
+    }
+    Ok(Json(out))
 }
 
 /// The DID a handle names: an account's here, or for someone signed in,
@@ -308,7 +316,11 @@ pub async fn list_blobs(State(host): State<Arc<Host>>, Query(p): Query<Params>) 
         .filter(|_| cids.len() == limit as usize)
         .map(ToString::to_string);
     let cids: Vec<String> = cids.iter().map(ToString::to_string).collect();
-    Ok(Json(json!({"cids": cids, "cursor": cursor})))
+    let mut out = json!({"cids": cids});
+    if let Some(cursor) = cursor {
+        out["cursor"] = json!(cursor);
+    }
+    Ok(Json(out))
 }
 
 /// The host's own DID document, when its DID is a `did:web` of its address.
