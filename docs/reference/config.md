@@ -5,8 +5,9 @@ It refuses to start, and says which variable is wrong, on a `PORT` that
 isn't a port, a `PUBLIC_URL` that isn't an `http` or `https` origin, a
 `HANDLE_DOMAIN` without a leading dot, a `DID_WEB_SCHEME` other than
 `https` or `http`, a `BLOB_UPLOAD_LIMIT` or `LOGS_KEEP` that isn't a
-number, a `CONSOLE_URL` that isn't a URL, or a `RATE_LIMITS` other than
-`on` or `off`.
+number, a `CONSOLE_URL` that isn't a URL, a `RATE_LIMITS` or
+`PRIVATE_ADDRESSES` other than `on` or `off`, or an `EXTRA_CA_CERTS` that
+isn't a PEM file of certificates.
 It takes the others as given. In a comma-separated list, it trims each
 item of spaces and a trailing `/`.
 
@@ -34,6 +35,23 @@ item of spaces and a trailing `/`.
 | `HOST_ADMINS` | its operators, as comma-separated DIDs. These accounts may read its logs (`getLogs`) and how it's used (`getStats`) | none |
 | `LOGS_KEEP` | how many lines logged at info and below it keeps to read back. It keeps a warning or an error the full 30 days, which is the most it keeps any line | 500000 |
 | `RATE_LIMITS` | whether it limits how much one caller asks, `on` or `off` ([limits](../design/limits.md)). Turn it off only where every caller is yours, as on a test network where one address asks for everyone | `on` |
+| `EXTRA_CA_CERTS` | a PEM file of certificate authorities it trusts beside the public ones, for every server it reaches over https. For a test network with a certificate authority of its own. Empty, it names none | none |
+| `PRIVATE_ADDRESSES` | whether it fetches what an account, an app or a syncer names (a `did:web`'s host, a handle's, the PDS or service a DID document names, client metadata, a person's sign-in, a syncer's endpoint, a group's own domain, an account it moves) from addresses that aren't public over https too, `on` or `off`. While `PUBLIC_URL` is `http`, it always does. Only for a closed test network, never a deployed host: see below | `off` |
+
+`PRIVATE_ADDRESSES=on` lets anyone make the host fetch an https URL at
+an address that isn't public, and learn how it answered. The URLs it
+covers are named by whoever calls the host, signed in or not: an app's
+client metadata, for one, is fetched before anyone signs in, and the
+error says whether the address answered and with what status. Every
+address is then allowed: not only loopback, private networks and
+link-local, but shared (`100.64.0.0/10`), reserved, documentation,
+benchmarking, unspecified, broadcast and multicast ones too. It still
+checks certificates and follows no redirect. Turn it on only on a closed
+test network whose servers are all yours, never on a deployed host.
+
+Either way, the PLC directory, the `HANDLE_RESOLVERS` services, the
+addresses `DID_WEB_HOSTS` sets and the other services it is set to ask
+are its own settings, and are asked at whatever address they resolve to.
 
 It stops on SIGTERM or ctrl-c, and finishes the requests under way
 first.

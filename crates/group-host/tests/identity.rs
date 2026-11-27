@@ -266,9 +266,9 @@ fn knows_a_public_address() {
 
 #[tokio::test]
 async fn asks_a_host_others_name_only_on_https_at_a_public_address() {
-    let refused = async |url: &str| pinned_client(url, false).await.unwrap_err();
+    let refused = async |url: &str| pinned_client(url, false, false).await.unwrap_err();
     for url in ["https://8.8.8.8/xrpc", "https://[2606:4700::1111]/"] {
-        let (_, at) = pinned_client(url, false).await.unwrap();
+        let (_, at) = pinned_client(url, false, false).await.unwrap();
         assert_eq!(at.as_str(), url);
     }
     for url in [
@@ -289,7 +289,13 @@ async fn asks_a_host_others_name_only_on_https_at_a_public_address() {
         "http://8.8.8.8 is not an https URL"
     );
     // On a network of test servers, on http too, at any address.
-    assert!(pinned_client("http://127.0.0.1:2583", true).await.is_ok());
+    let here = pinned_client("http://127.0.0.1:2583", true, false).await;
+    assert!(here.is_ok());
+    // On one on https that lets it, on https at any address, not on http.
+    let private = pinned_client("https://127.0.0.1:2583", false, true).await;
+    assert!(private.is_ok());
+    let e = pinned_client("http://127.0.0.1:2583", false, true).await;
+    assert_eq!(e.unwrap_err(), "http://127.0.0.1:2583 is not an https URL");
 }
 
 #[tokio::test]
@@ -338,6 +344,11 @@ async fn asks_no_did_web_or_handle_that_points_inward() {
         let well_known = [format!("well-known:{scheme}")];
         assert_eq!(https.resolve_handle(handle, &well_known).await, None);
     }
+
+    // A host on https on a test network that lets it asks there.
+    let private = Resolver::new("http://127.0.0.1:9", "https").private_addresses(true);
+    let asked = err(private.document(&did).await.unwrap_err());
+    assert!(!asked.contains("not at a public address"), "{asked}");
 
     // A host on http, on a network of test servers, reads them both.
     assert!(here().document(&did).await.is_ok());

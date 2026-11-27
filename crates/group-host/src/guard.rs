@@ -5,7 +5,8 @@
 //! asked only on https, at public addresses, its connections pinned to the
 //! addresses checked, and no redirect is followed ([`pinned_client`]). A
 //! host on http itself (`PUBLIC_URL`), as on a network of test servers,
-//! asks one on http too, at any address.
+//! asks one on http too, at any address; one with `PRIVATE_ADDRESSES`,
+//! as on a network of test servers on https, one on https at any address.
 //!
 //! The PLC directory, the handle resolvers, `DID_WEB_HOSTS`,
 //! `DOMAIN_CHECK_AT` and the other services the host is configured with
@@ -21,8 +22,13 @@ use std::net::{IpAddr, SocketAddr};
 /// http at any address, with `http_here`, as on a network of test servers
 /// whose host is on http itself), and the URL. Its connections go to the
 /// addresses checked, so a name that resolves elsewhere a moment later is
-/// not followed there, and it follows no redirect.
-pub async fn pinned_client(url: &str, http_here: bool) -> Result<(Client, Url), String> {
+/// not followed there, and it follows no redirect. With `private`, as on a
+/// network of test servers on https, an https URL may be at any address.
+pub async fn pinned_client(
+    url: &str,
+    http_here: bool,
+    private: bool,
+) -> Result<(Client, Url), String> {
     let at = Url::parse(url).map_err(|_| format!("{url} is not a URL"))?;
     let scheme_ok = at.scheme() == "https" || (http_here && at.scheme() == "http");
     if !scheme_ok || at.fragment().is_some() || !at.username().is_empty() {
@@ -32,7 +38,7 @@ pub async fn pinned_client(url: &str, http_here: bool) -> Result<(Client, Url), 
     let port = at.port_or_known_default().unwrap_or_default();
     let found = tokio::net::lookup_host(format!("{host}:{port}")).await;
     let addrs: Vec<SocketAddr> = found.map_err(|e| format!("{url}: {e}"))?.collect();
-    if !http_here && !addrs.iter().all(|a| public(a.ip())) {
+    if !(http_here || private) && !addrs.iter().all(|a| public(a.ip())) {
         return Err(format!("{url} is not at a public address"));
     }
     let pinned = crate::client_builder()
@@ -78,9 +84,11 @@ pub fn public(ip: IpAddr) -> bool {
 
 impl Host {
     /// A client for requests to `url`, as [`pinned_client`] makes one, and
-    /// the URL: http allowed while this host is on http itself.
+    /// the URL: http allowed while this host is on http itself, and
+    /// private addresses with `PRIVATE_ADDRESSES`.
     pub(crate) async fn pinned(&self, url: &str) -> Result<(Client, Url), String> {
-        pinned_client(url, self.config.public_url.starts_with("http://")).await
+        let http_here = self.config.public_url.starts_with("http://");
+        pinned_client(url, http_here, self.config.private_addresses).await
     }
 
     /// A client for calling `nsid` at the PDS `doc`, a DID document, names,

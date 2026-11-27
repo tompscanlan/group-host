@@ -162,6 +162,8 @@ struct Syncers {
     store: Store,
     /// Whether the host is on http, and so may call endpoints on http.
     http_here: bool,
+    /// Whether it may call endpoints at private addresses on https.
+    private: bool,
 }
 
 impl Syncers {
@@ -172,7 +174,7 @@ impl Syncers {
             to.endpoint.trim_end_matches('/')
         );
         // The syncer chose the endpoint: it is fetched as one not trusted.
-        let Ok((client, at)) = pinned_client(&url, self.http_here).await else {
+        let Ok((client, at)) = pinned_client(&url, self.http_here, self.private).await else {
             return Delivery::Retry;
         };
         let body = json!({"space": space, "token": to.token, "update": update});
@@ -424,6 +426,7 @@ impl Host {
         Syncers {
             store: self.store.clone(),
             http_here: self.config.public_url.starts_with("http://"),
+            private: self.config.private_addresses,
         }
     }
 

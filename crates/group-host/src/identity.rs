@@ -50,6 +50,9 @@ pub struct Resolver {
     /// Whether a host identity data names may be asked on http, at any
     /// address, as on a network of test servers ([`crate::guard`]).
     http_here: bool,
+    /// Whether one may be asked at any address on https too, as on a
+    /// network of test servers on https (`PRIVATE_ADDRESSES`).
+    private: bool,
     http: reqwest::Client,
     kept: Mutex<HashMap<String, (Instant, Value)>>,
     kept_for: Duration,
@@ -76,6 +79,7 @@ impl Resolver {
             did_web_scheme: did_web_scheme.to_string(),
             did_web_hosts: BTreeMap::new(),
             http_here: false,
+            private: false,
             // The PLC directory and the handle resolvers are as set: one
             // that redirects is not followed elsewhere all the same.
             http: crate::client_builder()
@@ -101,10 +105,18 @@ impl Resolver {
         self
     }
 
+    /// This resolver, for a network of test servers on https
+    /// (`PRIVATE_ADDRESSES`): asking the hosts identity data names on https
+    /// at any address ([`crate::guard`]).
+    pub fn private_addresses(mut self, private: bool) -> Resolver {
+        self.private = private;
+        self
+    }
+
     /// What a host identity data names answers at `url`, asked as
     /// [`crate::guard`] holds it.
     async fn guarded(&self, url: &str) -> Result<reqwest::Response> {
-        let pinned = pinned_client(url, self.http_here).await;
+        let pinned = pinned_client(url, self.http_here, self.private).await;
         let (client, at) = pinned.map_err(Error::msg)?;
         Ok(client.get(at).timeout(LOOKUP).send().await?)
     }
