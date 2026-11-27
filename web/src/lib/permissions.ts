@@ -369,7 +369,12 @@ function service(aud: string) {
   return aud;
 }
 
-/** The space scopes, one row for each type, owner and key, their reads and writes merged. */
+/**
+ * The space scopes, one row for each type and owner, their reads and
+ * writes merged. A row doesn't say a space's key, so scopes for one type
+ * and owner with different keys, as a read of any key beside writes in
+ * the `self` one, are one row: two would read as the same spaces.
+ */
 function spaceRows(scopes: string[], group: { did: string; handle: string }): Spaces[] {
   const rows = new Map<string, Spaces & { writes: Map<string, Ticks> }>();
   for (const s of scopes) {
@@ -377,7 +382,7 @@ function spaceRows(scopes: string[], group: { did: string; handle: string }): Sp
     if (!sp) continue;
     const owner =
       sp.authority === group.did || sp.authority === 'self' ? `@${group.handle}` : sp.authority;
-    const key = `${sp.spaceType}|${owner}|${sp.skey}`;
+    const key = `${sp.spaceType}|${owner}`;
     const row = rows.get(key) ?? {
       type: sp.spaceType,
       owner,
