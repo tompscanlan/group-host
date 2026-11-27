@@ -74,6 +74,14 @@ pub struct Config {
     /// Whether it limits how much one caller asks, `RATE_LIMITS`: `on`,
     /// unless `off` (`limits`).
     pub rate_limits: bool,
+    /// A PEM file of certificate authorities its requests to other servers
+    /// trust beside the public ones, `EXTRA_CA_CERTS`, read as it starts
+    /// ([`crate::trust`]): for a network of test servers with its own.
+    pub extra_ca_certs: Option<PathBuf>,
+    /// Whether it fetches from private addresses on https too,
+    /// `PRIVATE_ADDRESSES`: `off`, unless `on`, for a network of test
+    /// servers. On http, it always does.
+    pub private_addresses: bool,
 }
 
 /// The service that finds anyone on the network by what is typed.
@@ -179,6 +187,15 @@ impl Config {
             Some("off") => false,
             Some(other) => bail!("RATE_LIMITS is on or off, not {other}"),
         };
+        // Empty, as a compose file passes one left unset, it names none.
+        let extra_ca_certs = var("EXTRA_CA_CERTS")
+            .filter(|path| !path.is_empty())
+            .map(PathBuf::from);
+        let private_addresses = match var("PRIVATE_ADDRESSES").as_deref() {
+            None | Some("off") => false,
+            Some("on") => true,
+            Some(other) => bail!("PRIVATE_ADDRESSES is on or off, not {other}"),
+        };
         Ok(Config {
             port,
             public_url,
@@ -200,6 +217,8 @@ impl Config {
             logs_keep,
             domain_check_at,
             rate_limits,
+            extra_ca_certs,
+            private_addresses,
         })
     }
 

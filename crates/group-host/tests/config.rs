@@ -2,6 +2,8 @@
 
 use group_host::config::Config;
 use std::collections::HashMap;
+use std::io::{BufRead, BufReader};
+use std::process::{Command, Stdio};
 
 fn config(vars: &[(&str, &str)]) -> anyhow::Result<Config> {
     let vars: HashMap<String, String> = vars
@@ -167,4 +169,114 @@ fn rate_limits_are_on_unless_turned_off() {
     assert!(!config(&[("RATE_LIMITS", "off")]).unwrap().rate_limits);
     let refused = config(&[("RATE_LIMITS", "maybe")]).unwrap_err();
     assert_eq!(refused.to_string(), "RATE_LIMITS is on or off, not maybe");
+}
+
+/// A certificate authority of a network of test servers.
+const CA: &str = "-----BEGIN CERTIFICATE-----
+MIIBoDCCAUegAwIBAgIUFiWk6VsiYntfK3Klbgd7Le3UVCcwCgYIKoZIzj0EAwIw
+HTEbMBkGA1UEAwwSZ3JvdXAgaG9zdCB0ZXN0IENBMCAXDTI2MTEyNjE1MjYxMloY
+DzIxMjYxMTAyMTUyNjEyWjAdMRswGQYDVQQDDBJncm91cCBob3N0IHRlc3QgQ0Ew
+WTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARA2IrVn8Hy4K3TpKiVCOXMOK09/Ym0
+EUUGtY+rghLCsQZOf9U+NdAZyKkdVSAfor/qFELrmpRje57UWT5YZyHuo2MwYTAd
+BgNVHQ4EFgQU2pmOFkgvIjUxjoVPYESohoNkdo8wHwYDVR0jBBgwFoAU2pmOFkgv
+IjUxjoVPYESohoNkdo8wDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCAQYw
+CgYIKoZIzj0EAwIDRwAwRAIgJT+ZFlEm5j1o3+eG75kBfs8oTVZ6qxQVqLr1qZRx
+5+UCID6npmthZ1+iFzvMbwLyjYgV2A1EYIkoRquw2F7luBxB
+-----END CERTIFICATE-----
+";
+
+#[test]
+fn a_test_network_names_its_own_certificate_authority_and_addresses() {
+    let none = config(&[]).unwrap();
+    assert!(none.extra_ca_certs.is_none() && !none.private_addresses);
+    group_host::trust(&none).unwrap();
+    // Empty, as a compose file passes one left unset, it names none.
+    let empty = config(&[("EXTRA_CA_CERTS", "")]).unwrap();
+    assert!(empty.extra_ca_certs.is_none());
+    group_host::trust(&empty).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let file = |name: &str, text: &str| {
+        let path = dir.path().join(name);
+        std::fs::write(&path, text).unwrap();
+        path.to_str().unwrap().to_string()
+    };
+    let ca = file("ca.pem", CA);
+    let c = config(&[("EXTRA_CA_CERTS", &ca), ("PRIVATE_ADDRESSES", "on")]).unwrap();
+    assert!(c.extra_ca_certs == Some(ca.into()) && c.private_addresses);
+    // Only a file of certificates, each one whole.
+    let broken = file("broken.pem", &CA.replace("MIIB", "MIIC"));
+    for path in [file("none.pem", "none"), broken, "/nowhere.pem".into()] {
+        let refused = group_host::trust(&config(&[("EXTRA_CA_CERTS", &path)]).unwrap());
+        let said = format!("EXTRA_CA_CERTS is no PEM file of certificates: {path}");
+        assert_eq!(refused.unwrap_err().to_string(), said);
+    }
+    let refused = config(&[("PRIVATE_ADDRESSES", "yes")]).unwrap_err();
+    assert_eq!(
+        refused.to_string(),
+        "PRIVATE_ADDRESSES is on or off, not yes"
+    );
+}
+
+/// A server of that network's: its certificate, from [`CA`], for
+/// localhost and 127.0.0.1, and its key.
+const SERVER: &str = "-----BEGIN CERTIFICATE-----
+MIIByDCCAW6gAwIBAgIUdofo4Z7sNZkpLMmn+sI3Pr8JOYMwCgYIKoZIzj0EAwIw
+HTEbMBkGA1UEAwwSZ3JvdXAgaG9zdCB0ZXN0IENBMCAXDTI2MTEyNjE3MjI0M1oY
+DzIxMjYxMTAyMTcyMjQzWjAUMRIwEAYDVQQDDAlsb2NhbGhvc3QwWTATBgcqhkjO
+PQIBBggqhkjOPQMBBwNCAASBv6dwACMuW+v/bqdKUN8+yZkTlvTxdc/VDfF93C/N
+o1zxo8HFs4YBCoqYJmq+DiUO1qAl4veGsvpMYkDgFkP3o4GSMIGPMAwGA1UdEwEB
+/wQCMAAwDgYDVR0PAQH/BAQDAgeAMBMGA1UdJQQMMAoGCCsGAQUFBwMBMBoGA1Ud
+EQQTMBGCCWxvY2FsaG9zdIcEfwAAATAdBgNVHQ4EFgQUQKgH9m6MR/qmpVTBEMav
+FT6nPrQwHwYDVR0jBBgwFoAU2pmOFkgvIjUxjoVPYESohoNkdo8wCgYIKoZIzj0E
+AwIDSAAwRQIhANYQxrmU7QIaj1hvNfS6LdOeDzhudxrlTu01tstYA9yiAiA1XPbV
+SwXZF7eYoggjOPWKTHXVyLU6su3Bads+MJa97Q==
+-----END CERTIFICATE-----
+";
+const SERVER_KEY: &str = "-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgSFYbujBF+1R0sKA1
+PnylPgD34Lkp2x7oHvTbsDJzYeuhRANCAASBv6dwACMuW+v/bqdKUN8+yZkTlvTx
+dc/VDfF93C/No1zxo8HFs4YBCoqYJmq+DiUO1qAl4veGsvpMYkDgFkP3
+-----END PRIVATE KEY-----
+";
+
+#[tokio::test]
+async fn its_clients_trust_the_certificate_authority_named() {
+    // A server of the test network on https: harness/tls-proxy.mjs with a
+    // certificate from its authority, in front of one on http.
+    let plain = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let target = plain.local_addr().unwrap().port().to_string();
+    let app = axum::Router::new().route("/", axum::routing::get(|| async { "here" }));
+    tokio::spawn(async { axum::serve(plain, app).await });
+    let dir = tempfile::tempdir().unwrap();
+    let file = |name: &str, text: &str| {
+        let path = dir.path().join(name);
+        std::fs::write(&path, text).unwrap();
+        path.to_str().unwrap().to_string()
+    };
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut front = Command::new("node")
+        .arg(root.join("harness/tls-proxy.mjs"))
+        .args([file("cert.pem", SERVER), file("key.pem", SERVER_KEY)])
+        .arg(target)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("node runs harness/tls-proxy.mjs");
+    let mut port = String::new();
+    let out = front.stdout.take().unwrap();
+    BufReader::new(out).read_line(&mut port).unwrap();
+    let url = format!("https://127.0.0.1:{}/", port.trim());
+
+    // With the public authorities alone, its certificate is refused.
+    let refused = group_host::client().get(&url).send().await.unwrap_err();
+    let refused = format!("{refused:?}");
+    assert!(refused.contains("UnknownIssuer"), "{refused}");
+    // Its own named as well, every client built from then on trusts it.
+    let c = config(&[("EXTRA_CA_CERTS", &file("ca.pem", CA))]).unwrap();
+    group_host::trust(&c).unwrap();
+    let answer = group_host::client().get(&url).send().await.unwrap();
+    assert_eq!(answer.text().await.unwrap(), "here");
+    // Its stdin closed, the front stops.
+    drop(front.stdin.take());
+    front.wait().unwrap();
 }
