@@ -198,13 +198,9 @@ async fn a_group_that_approves_its_members_keeps_requests() {
         &format!("group={did}&cursor={cursor}"),
     )
     .await;
-    assert_eq!(
-        (
-            rest["requests"][0]["member"].clone(),
-            rest["cursor"].clone()
-        ),
-        (json!(bob.did), Json::Null)
-    );
+    // The last page has no cursor, not a null one.
+    assert_eq!(rest["requests"][0]["member"], json!(bob.did));
+    assert_eq!(rest.get("cursor"), None, "{rest}");
     assert_eq!(
         error(&ask(&h, &bob, "listJoinRequests", &format!("group={did}")).await),
         (403, "Forbidden")

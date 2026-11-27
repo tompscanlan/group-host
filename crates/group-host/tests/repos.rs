@@ -82,7 +82,7 @@ async fn makes_a_group_account_on_the_directory() {
         repos["repos"],
         json!([{"did": did, "head": latest["cid"], "rev": latest["rev"], "active": true}])
     );
-    assert_eq!(repos["cursor"], Value::Null);
+    assert_eq!(repos.get("cursor"), None);
 }
 
 #[tokio::test]
@@ -219,7 +219,7 @@ async fn writes_records_as_signed_commits() {
         .map(|r| &r["value"]["title"])
         .collect();
     assert_eq!(titles, [&json!("Ride safe"), &json!("Be kinder")]);
-    assert_eq!(page["cursor"], Value::Null);
+    assert_eq!(page.get("cursor"), None);
     for bad in ["limit=0", "limit=101", "limit=x"] {
         assert_eq!(
             h.get(lists, &list(bad)).await.1["message"],

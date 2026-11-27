@@ -158,12 +158,13 @@ pub async fn list_join_requests(
         .store
         .asking(&group, before, limit)
         .map_err(XrpcError::internal)?;
-    let cursor = waiting
-        .last()
-        .filter(|_| waiting.len() == limit as usize)
-        .map(|r| r.seq.to_string());
     let requests: Vec<Value> = waiting.iter().map(request_view).collect();
-    Ok(Json(json!({"requests": requests, "cursor": cursor})))
+    let mut out = json!({ "requests": requests });
+    // A full page may have more after it; the last page has no cursor.
+    if let Some(last) = waiting.last().filter(|_| waiting.len() == limit as usize) {
+        out["cursor"] = json!(last.seq.to_string());
+    }
+    Ok(Json(out))
 }
 
 /// Turns down one who asked, for one holding `admit`, or an app signed in

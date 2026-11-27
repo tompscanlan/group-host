@@ -310,7 +310,7 @@ async fn pages_filters_and_finds_one() {
         &format!("{query}&field=subject.uri&equals=at://s/9"),
     )
     .await;
-    assert_eq!(none, json!({"records": [], "cursor": null}));
+    assert_eq!(none, json!({"records": []}));
     let (_, numbered) = list(&h, Some(&alice), &format!("{query}&field=subject&equals=x")).await;
     assert_eq!(numbered["records"], json!([]));
 

@@ -138,6 +138,7 @@ async fn an_invite_is_written_in_the_invitees_inbox() {
         ),
         (json!(uri), json!("Ride with us"))
     );
+    assert_eq!(rest.get("cursor"), None, "{rest}");
 
     // Bob sees his, from the group here.
     let (_, mine) = ask(&h, &bob, "getActorInvites", "").await;
