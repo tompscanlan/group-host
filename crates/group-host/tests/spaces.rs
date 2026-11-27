@@ -445,7 +445,7 @@ async fn lists_a_repos_records_a_page_at_a_time() {
         ]
     );
     assert_eq!(all["records"][0]["value"], rule("B"));
-    assert_eq!(all["cursor"], Json::Null);
+    assert_eq!(all.get("cursor"), None);
 
     let first = list(&f, "&limit=2".into()).await;
     assert_eq!(paths(&first), [format!("{RULE}/b"), format!("{RULE}/a")]);
@@ -522,7 +522,7 @@ async fn lists_a_repos_changes_and_vouches_for_where_they_lead() {
             {"rev": second.rev, "collection": RULE, "rkey": "b", "cid": null, "prev": cid("B")},
         ])
     );
-    assert_eq!(all_json["cursor"], Json::Null);
+    assert_eq!(all_json.get("cursor"), None);
     assert_eq!(all_json["commit"]["rev"], second.rev);
     assert_eq!(mac.commit(&all).unwrap(), second);
 
@@ -631,10 +631,7 @@ async fn serves_and_lists_a_spaces_blobs() {
     assert_eq!(bad.status, 400);
 
     let (listed, _) = f.get("com.atproto.space.listBlobs", "", COMMIT_MAC).await;
-    assert_eq!(
-        listed.json(),
-        json!({"cids": [link(&picture)], "cursor": null})
-    );
+    assert_eq!(listed.json(), json!({"cids": [link(&picture)]}));
     let (page, _) = f
         .get("com.atproto.space.listBlobs", "&limit=1", COMMIT_MAC)
         .await;

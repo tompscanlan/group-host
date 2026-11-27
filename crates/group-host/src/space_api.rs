@@ -328,7 +328,10 @@ pub async fn list_records(
             entry
         })
         .collect();
-    let body = json!({"records": records, "cursor": cursor});
+    let mut body = json!({"records": records});
+    if let Some(cursor) = cursor {
+        body["cursor"] = json!(cursor);
+    }
     Ok(private(Json(body).into_response(), None))
 }
 
@@ -415,7 +418,10 @@ pub async fn list_repo_ops(
             entry
         })
         .collect();
-    let body = json!({"ops": ops, "cursor": cursor, "commit": commit_json(&commit)});
+    let mut body = json!({"ops": ops, "commit": commit_json(&commit)});
+    if let Some(cursor) = cursor {
+        body["cursor"] = json!(cursor);
+    }
     Ok(private(
         Json(body).into_response(),
         Some((&mac, commit.header())),
@@ -475,10 +481,11 @@ pub async fn list_blobs(
         .filter(|_| cids.len() == limit as usize)
         .map(ToString::to_string);
     let cids: Vec<String> = cids.iter().map(ToString::to_string).collect();
-    Ok(private(
-        Json(json!({"cids": cids, "cursor": cursor})).into_response(),
-        None,
-    ))
+    let mut body = json!({"cids": cids});
+    if let Some(cursor) = cursor {
+        body["cursor"] = json!(cursor);
+    }
+    Ok(private(Json(body).into_response(), None))
 }
 
 /// The claims of the request's service auth (`Authorization: Bearer`),
