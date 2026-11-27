@@ -67,6 +67,7 @@ pub mod time;
 pub mod token_writes;
 pub mod xrpc;
 
+use anyhow::Context;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use config::Config;
@@ -156,11 +157,39 @@ pub const OUTGOING_TIMEOUT: std::time::Duration = std::time::Duration::from_secs
 /// message completed"), so the host drops one before that can happen.
 pub const IDLE_AT_MOST: std::time::Duration = std::time::Duration::from_secs(4);
 
+/// The certificate authorities every client of the host's trusts beside
+/// the public ones: none, until [`trust`] names them.
+static EXTRA_ROOTS: std::sync::RwLock<Vec<reqwest::Certificate>> =
+    std::sync::RwLock::new(Vec::new());
+
+/// Has every client built from now on trust the certificate authorities
+/// in the PEM file `config` names, `EXTRA_CA_CERTS`, beside the public
+/// ones; refused unless it holds at least one, each a certificate.
+pub fn trust(config: &Config) -> anyhow::Result<()> {
+    let Some(path) = &config.extra_ca_certs else {
+        return Ok(());
+    };
+    let named = path.display();
+    let refused = || format!("EXTRA_CA_CERTS is no PEM file of certificates: {named}");
+    let pem = std::fs::read(path).with_context(refused)?;
+    let roots = reqwest::Certificate::from_pem_bundle(&pem).with_context(refused)?;
+    let add = reqwest::ClientBuilder::add_root_certificate;
+    let checked = roots.iter().cloned().fold(reqwest::Client::builder(), add);
+    if roots.is_empty() || checked.build().is_err() {
+        anyhow::bail!(refused());
+    }
+    *EXTRA_ROOTS.write().expect("not poisoned") = roots;
+    Ok(())
+}
+
 /// What every client of the host's for other servers is built from.
 pub fn client_builder() -> reqwest::ClientBuilder {
-    reqwest::Client::builder()
+    let builder = reqwest::Client::builder()
         .timeout(OUTGOING_TIMEOUT)
-        .pool_idle_timeout(IDLE_AT_MOST)
+        .pool_idle_timeout(IDLE_AT_MOST);
+    let roots = EXTRA_ROOTS.read().expect("not poisoned").clone();
+    let add = reqwest::ClientBuilder::add_root_certificate;
+    roots.into_iter().fold(builder, add)
 }
 
 /// A client for the host's requests to other servers.
@@ -666,8 +695,10 @@ pub const USAGE: &str = "usage: group-host                 serve, as the environ
                                   address the environment names now";
 
 /// What `group-host` does with `args` (without its own name): serves,
-/// or moves the host, printing what it did.
+/// or moves the host, printing what it did, trusting the certificate
+/// authorities `EXTRA_CA_CERTS` names ([`trust`]).
 pub async fn run(args: &[String], config: Config) -> anyhow::Result<()> {
+    trust(&config)?;
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
         [] => serve(config).await,
